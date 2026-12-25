@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>现货黄金 · 实时金价</title>
+<script src="/vendor/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #eef0f3;
+    --ink: #111827;
+    --ink-2: #6b7280;
+    --ink-3: #9ca3af;
+    --gold: #b8862e;
+    --up: #e23b41;
+    --down: #0e9f6e;
+    --flat: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(900px 500px at 12% -8%, #fdf7e9 0%, rgba(253,247,233,0) 62%),
+      var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 34px 24px 44px; }
+
+  /* ---------- 头部 ---------- */
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 11px;
+    background: linear-gradient(140deg, #e6c073 0%, #b8862e 100%);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px -3px rgba(184,134,46,.55);
+  }
+  .brand-mark svg { width: 18px; height: 18px; }
+  h1 { font-size: 17px; font-weight: 650; margin: 0; letter-spacing: .2px; }
+  .brand-sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+
+  .status {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12.5px; color: var(--ink-2);
+    background: #fff; border: 1px solid var(--line);
+    padding: 7px 13px; border-radius: 999px;
+  }
+  .status .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.15); }
+  .status.err { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+  .status.err .dot { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.15); }
+  .status.paused { color: #6b7280; border-color: #e5e7eb; background: #f9fafb; }
+  .status.paused .dot { background: #9ca3af; box-shadow: 0 0 0 3px rgba(156,163,175,.16); }
+
+  /* ---------- 监控开关 ---------- */
+  .monitor-row { display: flex; align-items: center; gap: 8px; }
+  .toggle { position: relative; display: inline-flex; cursor: pointer; }
+  .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 38px; height: 22px; border-radius: 999px; background: #dfe3e8;
+    display: inline-flex; align-items: center; padding: 2px;
+    transition: background .22s ease;
+  }
+  .knob {
+    width: 18px; height: 18px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(16,24,40,.22);
+    transition: transform .22s cubic-bezier(.4,.9,.3,1.2);
+  }
+  .toggle input:checked + .track { background: linear-gradient(135deg, #d9ae5f 0%, #b8862e 100%); }
+  .toggle input:checked + .track .knob { transform: translateX(16px); }
+  .toggle input:disabled + .track { opacity: .6; }
+  .monitor-label { font-size: 12.5px; color: var(--ink-2); user-select: none; }
+  .monitor-row.off .monitor-label { color: #9ca3af; }
+
+  /* ---------- 卡片 ---------- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 16px 40px -22px rgba(16,24,40,.20);
+  }
+
+  /* ---------- 价格区 ---------- */
+  .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 28px 30px 26px; }
+  .label { font-size: 12.5px; color: var(--ink-3); letter-spacing: .4px; margin-bottom: 10px; }
+  .price-row { display: flex; align-items: baseline; gap: 10px; }
+  .price {
+    font-size: 62px; font-weight: 620; line-height: 1; letter-spacing: -.028em;
+    font-variant-numeric: tabular-nums;
+    transition: color .25s ease;
+  }
+  .price.up { color: var(--up); }
+  .price.down { color: var(--down); }
+  .price.loading { color: #d1d5db; }
+  .unit { font-size: 15px; color: var(--ink-2); font-weight: 500; }
+
+  .meta { display: flex; align-items: center; gap: 9px; margin-top: 12px; font-size: 12.5px; color: var(--ink-3); }
+  .delta { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .delta.up { color: var(--up); }
+  .delta.down { color: var(--down); }
+  .delta.flat { color: var(--flat); }
+  .sep { color: #d1d5db; }
+
+  .source { margin-top: 16px; font-size: 11.5px; color: #b0b6be; }
+
+  .hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; flex-shrink: 0; }
+
+  button#refresh {
+    appearance: none; border: none; cursor: pointer;
+    font-family: inherit; font-size: 14.5px; font-weight: 600; color: #fff;
+    padding: 12px 24px; border-radius: 12px;
+    background: linear-gradient(135deg, #d9ae5f 0%, #b8862e 100%);
+    box-shadow: 0 6px 16px -6px rgba(184,134,46,.75), inset 0 1px 0 rgba(255,255,255,.28);
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: transform .12s ease, box-shadow .18s ease, filter .18s ease;
+    white-space: nowrap;
+  }
+  button#refresh:hover { filter: brightness(1.05); box-shadow: 0 8px 20px -6px rgba(184,134,46,.85), inset 0 1px 0 rgba(255,255,255,.28); }
+  button#refresh:active { transform: translateY(1px); }
+  button#refresh:disabled { cursor: default; filter: grayscale(.25) brightness(.98); opacity: .8; }
+  #refresh .spin {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.42); border-top-color: #fff;
+    display: none; animation: sp .7s linear infinite;
+  }
+  #refresh.busy .spin { display: block; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .next { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .next b { color: var(--ink-2); font-weight: 600; }
+
+  /* ---------- 图表 ---------- */
+  .chart { margin-top: 18px; padding: 22px 24px 12px; }
+  .chart-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; margin-bottom: 10px; padding: 0 4px;
+  }
+  .chart-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+  .chart-title h2 { font-size: 14.5px; font-weight: 640; margin: 0; white-space: nowrap; }
+  .chart-meta {
+    font-size: 11.5px; color: #a8aeb7; font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chart-tabs { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
+  .chart-tabs button {
+    appearance: none; border: none; background: none; cursor: pointer;
+    font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1;
+    color: #a3a9b3; padding: 0 0 9px; position: relative;
+    transition: color .18s ease;
+  }
+  .chart-tabs button:hover { color: var(--ink-2); }
+  .chart-tabs button.active { color: var(--ink); font-weight: 640; }
+  .chart-tabs button.active::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0;
+    height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, #d9ae5f 0%, #b8862e 100%);
+  }
+  #chart { width: 100%; height: 372px; }
+  .empty-tip {
+    height: 372px; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; color: var(--ink-3); font-size: 13px;
+  }
+  .empty-tip b { color: var(--ink-2); font-size: 14px; font-weight: 600; }
+
+  footer { margin-top: 18px; text-align: center; font-size: 12px; color: #b0b6be; }
+  footer b { color: var(--ink-2); font-weight: 600; }
+
+  /* ---------- 通用按钮 ---------- */
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .ghost-btn {
+    appearance: none; cursor: pointer; font-family: inherit;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12.5px; color: var(--ink-2);
+    background: #fff; border: 1px solid var(--line);
+    padding: 7px 13px; border-radius: 999px;
+    transition: border-color .16s ease, color .16s ease, background .16s ease;
+  }
+  .ghost-btn svg { width: 13px; height: 13px; }
+  .ghost-btn:hover { color: var(--gold); border-color: #e8d5ac; background: #fffdf8; }
+  .primary-btn {
+    appearance: none; cursor: pointer; font-family: inherit;
+    font-size: 13px; font-weight: 600; color: #fff;
+    background: linear-gradient(135deg, #d9ae5f 0%, #b8862e 100%);
+    border: none; padding: 9px 18px; border-radius: 10px;
+    box-shadow: 0 4px 12px -5px rgba(184,134,46,.8);
+  }
+  .primary-btn:hover { filter: brightness(1.05); }
+  .primary-btn:disabled { opacity: .65; cursor: default; }
+  .link-btn {
+    appearance: none; background: none; border: none; cursor: pointer;
+    font-family: inherit; font-size: 12.5px; color: #b0b6be; padding: 4px 0;
+  }
+  .link-btn:hover { color: #e23b41; }
+
+  /* ---------- 弹窗 ---------- */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(17,24,39,.34);
+    backdrop-filter: blur(2px);
+    display: none; align-items: center; justify-content: center;
+    padding: 20px; z-index: 50;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    width: 100%; max-width: 468px; background: #fff; border-radius: 18px;
+    box-shadow: 0 24px 60px -12px rgba(16,24,40,.32);
+    animation: pop .18s ease-out;
+    max-height: calc(100vh - 36px);
+    display: flex; flex-direction: column;
+  }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 4px; }
+  .modal-head h3 { margin: 0; font-size: 15.5px; font-weight: 650; }
+  .modal-head .close {
+    appearance: none; background: none; border: none; cursor: pointer;
+    font-size: 22px; line-height: 1; color: #c4c9d0; padding: 0 4px;
+  }
+  .modal-head .close:hover { color: var(--ink-2); }
+  .modal-body { padding: 16px 24px 8px; overflow-y: auto; flex: 1; }
+  .field { margin-bottom: 18px; }
+  .field > label { display: block; font-size: 12.5px; color: var(--ink-2); margin-bottom: 8px; }
+  .field input[type="text"] {
+    width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13.5px;
+    color: var(--ink); padding: 10px 13px; border-radius: 10px;
+    border: 1px solid #e3e6ea; background: #fafbfc; outline: none;
+    transition: border-color .16s ease, background .16s ease;
+  }
+  .field input[type="text"]:focus { border-color: #d9ae5f; background: #fff; }
+  .hint { font-size: 11.5px; color: #a8aeb7; line-height: 1.65; margin-top: 8px; }
+  .hint a { color: var(--gold); text-decoration: none; }
+  .hint a:hover { text-decoration: underline; }
+  .ip-card {
+    background: #fffbf2; border: 1px solid #f0e2c4; border-radius: 10px;
+    padding: 11px 13px; margin-bottom: 16px;
+  }
+  .ip-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ip-label { font-size: 12px; color: #9a7b3e; }
+  .ip-line code {
+    font-size: 13.5px; font-family: ui-monospace, Consolas, monospace;
+    color: #7a5c1e; font-weight: 650; letter-spacing: .3px;
+  }
+  .mini-btn {
+    appearance: none; border: 1px solid #e8d5ac; background: #fff; color: #9a7b3e;
+    font-size: 11px; padding: 2px 8px; border-radius: 6px; cursor: pointer;
+    font-family: inherit; transition: background .15s ease;
+  }
+  .mini-btn:hover { background: #fffdf8; }
+  .ip-hint { font-size: 11px; color: #a89060; margin-top: 7px; line-height: 1.65; }
+  .seg { display: flex; gap: 5px; background: #f4f5f7; padding: 4px; border-radius: 10px; }  .seg button {
+    flex: 1; appearance: none; border: none; cursor: pointer; font-family: inherit;
+    font-size: 13px; color: var(--ink-2); background: transparent;
+    padding: 8px 0; border-radius: 7px;
+    transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+  }
+  .seg button.active {
+    background: #fff; color: var(--ink); font-weight: 600;
+    box-shadow: 0 1px 3px rgba(16,24,40,.12);
+  }
+  .hint code {
+    background: #f4f5f7; padding: 1px 5px; border-radius: 4px;
+    font-size: 11px; color: var(--ink-2); font-family: ui-monospace, Consolas, monospace;
+  }
+  .wecom-note { margin: -4px 0 16px; padding: 9px 11px; background: #fafbfc; border-radius: 8px; }
+  .time-row { display: flex; gap: 10px; }  .time-row input[type="time"] {
+    flex: 1; font-family: inherit; font-size: 13.5px; color: var(--ink);
+    padding: 9px 12px; border-radius: 10px; border: 1px solid #e3e6ea;
+    background: #fafbfc; outline: none;
+  }
+  .time-row input[type="time"]:focus { border-color: #d9ae5f; background: #fff; }
+  .switch-row { margin-bottom: 6px; }
+  .switch { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  .switch input { width: 15px; height: 15px; accent-color: #b8862e; cursor: pointer; }
+  .modal-msg { font-size: 12.5px; min-height: 18px; margin-top: 6px; }
+  .modal-msg.ok { color: var(--down); }
+  .modal-msg.err { color: var(--up); }
+  .modal-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px 20px; border-top: 1px solid var(--line); margin-top: 10px;
+  }
+  .modal-foot > div { display: flex; gap: 9px; }
+
+  @media (max-width: 720px) {
+    .wrap { padding: 22px 16px 32px; }
+    .hero { flex-direction: column; align-items: stretch; gap: 20px; padding: 22px; }
+    .hero-right { flex-direction: row; align-items: center; justify-content: space-between; }
+    .price { font-size: 48px; }
+    #chart { height: 300px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17.5 9 11l4 3.5L21 6" />
+          <path d="M15.5 6H21v5.5" />
+        </svg>
+      </div>
+      <div>
+        <h1>现货黄金 · 实时金价</h1>
+        <div class="brand-sub">每小时自动记录 · 人民币计价</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <button class="ghost-btn" id="openPush">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+        </svg>
+        微信推送
+      </button>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">连接中</span></div>
+    </div>
+  </header>
+
+  <section class="hero card">
+    <div class="hero-left">
+      <div class="label">最新金价</div>
+      <div class="price-row">
+        <span class="price loading" id="price">----</span>
+        <span class="unit">元/克</span>
+      </div>
+      <div class="meta">
+        <span class="delta flat" id="delta">--</span>
+        <span class="sep" id="deltaSep">·</span>
+        <span id="time">尚未查询</span>
+      </div>
+      <div class="source">数据来源 金投网 · 现货黄金（XAU）</div>
+    </div>
+    <div class="hero-right">
+      <button id="refresh"><span class="spin"></span><span id="btnText">立即查询</span></button>
+      <div class="monitor-row" title="关闭后不再自动采集，也不会推送微信">
+        <label class="toggle">
+          <input type="checkbox" id="monitorToggle" checked />
+          <span class="track"><span class="knob"></span></span>
+        </label>
+        <span class="monitor-label" id="monitorLabel">自动监控</span>
+      </div>
+      <div class="next"><span id="nextLabel">下次自动查询</span> <b id="countdown">--:--</b></div>
+    </div>
+  </section>
+
+  <section class="chart card">
+    <div class="chart-head">
+      <div class="chart-title">
+        <h2>金价走势</h2>
+        <span class="chart-meta" id="chartMeta"></span>
+      </div>
+      <div class="chart-tabs" id="chartModeSeg">
+        <button type="button" data-mode="detail" class="active">明细</button>
+        <button type="button" data-mode="day">按天</button>
+      </div>
+    </div>
+    <div id="chart"></div>
+    <div class="empty-tip" id="emptyTip"><b>还没有记录</b><span>点「立即查询」记录一次，或等待整点自动采集</span></div>
+  </section>
+
+  <footer>已记录 <b id="count">0</b> 次查询结果<span id="pushSummary"></span></footer>
+</div>
+
+<div class="modal-mask" id="pushModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>微信推送设置</h3>
+      <button class="close" id="closePush" aria-label="关闭">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>推送通道</label>
+        <div class="seg" id="channelSeg">
+          <button type="button" data-channel="wecom_bot" class="active">群机器人</button>
+          <button type="button" data-channel="wecom">应用消息</button>
+          <button type="button" data-channel="pushplus">PushPlus</button>
+        </div>
+      </div>
+
+      <div id="wecomBotFields">
+        <div class="field">
+          <label>群机器人 Webhook</label>
+          <input type="text" id="webhookInput" autocomplete="off" spellcheck="false" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." />
+          <div class="hint">
+            企业微信 → 建一个群（可以只拉自己）→ 群设置 → 群机器人 → 添加 → 复制 Webhook 地址。<br />
+            不需要可信IP、不需要域名、不需要企业认证，群消息会同步到微信。
+          </div>
+        </div>
+      </div>
+
+      <div id="wecomFields" style="display:none">
+        <div class="ip-card">
+          <div class="ip-line">
+            <span class="ip-label">本机公网出口 IP</span>
+            <code id="egressIp">检测中…</code>
+            <button type="button" class="mini-btn" id="copyIp">复制</button>
+          </div>
+          <div class="ip-hint" id="ipHint">
+            企业微信 → 应用详情 → 企业可信IP，把这个地址填进去，否则会报 60020
+          </div>
+        </div>
+
+        <div class="field">
+          <label>企业 ID（corpid）</label>
+          <input type="text" id="corpidInput" autocomplete="off" spellcheck="false" placeholder="ww********" />
+        </div>
+        <div class="field">
+          <label>应用 Secret</label>
+          <input type="text" id="secretInput" autocomplete="off" spellcheck="false" placeholder="粘贴应用 Secret" />
+        </div>
+        <div class="field">
+          <label>应用 AgentId</label>
+          <input type="text" id="agentidInput" autocomplete="off" spellcheck="false" placeholder="1000002" />
+        </div>
+        <div class="field">
+          <label>接收人 UserID</label>
+          <input type="text" id="touserInput" autocomplete="off" spellcheck="false" placeholder="@all" />
+          <div class="hint">
+            填 <code>@all</code> 发给应用可见范围内所有人，或填具体成员 UserID。
+            后台路径：管理后台 → 我的企业（企业ID）／应用管理 → 自建应用（Secret、AgentId）。
+            <span id="tokenState"></span>
+          </div>
+        </div>
+        <div class="hint wecom-note">
+          想在个人微信里收到：让成员在微信里关注企业的「微信插件」，企业微信的消息会同步到微信。
+        </div>
+      </div>
+
+      <div id="pushplusFields" style="display:none">
+        <div class="field">
+          <label>PushPlus Token</label>
+          <input type="text" id="tokenInput" autocomplete="off" spellcheck="false" placeholder="粘贴 token" />
+          <div class="hint">
+            微信扫码登录 <a href="https://www.pushplus.plus" target="_blank" rel="noopener">pushplus.plus</a>，
+            在「一对一推送」页面复制 token。<span id="tokenState2"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>每天推送时间</label>
+        <div class="time-row">
+          <input type="time" id="time1" value="10:00" />
+          <input type="time" id="time2" value="17:00" />
+        </div>
+        <div class="hint">到点会先采集一次实时金价，再把结果推送到微信。</div>
+      </div>
+
+      <div class="field switch-row">
+        <label class="switch">
+          <input type="checkbox" id="pushEnabled" checked />
+          <span>启用定时推送</span>
+        </label>
+      </div>
+
+      <div class="modal-msg" id="pushMsg"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="link-btn" id="clearToken">清除凭证</button>
+      <div>
+        <button class="ghost-btn" id="testPush">发送测试</button>
+        <button class="primary-btn" id="savePush">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const priceEl = $('price'), deltaEl = $('delta'), timeEl = $('time');
+  const statusEl = $('status'), statusTextEl = $('statusText');
+  const btn = $('refresh'), btnText = $('btnText');
+  const countEl = $('count'), countdownEl = $('countdown');
+  const metaEl = $('chartMeta'), emptyTip = $('emptyTip');
+
+  let chart = null;
+  let nextRun = null;
+  let records = [];
+  let monitoring = true;
+
+  /* ---------------- 图表 ---------------- */
+  function initChart() {
+    if (!window.echarts) return null;
+    if (!chart) chart = echarts.init($('chart'), null, { renderer: 'canvas' });
+    return chart;
+  }
+
+  function fmtAxis(ts, sameDay, showSec) {
+    const d = new Date(ts);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const hhmm = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    if (!sameDay) return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hhmm;
+    return showSec ? hhmm + ':' + p2(d.getSeconds()) : hhmm;
+  }
+
+  let chartMode = (function () {
+    try { return localStorage.getItem('gold_chart_mode') || 'detail'; } catch (e) { return 'detail'; }
+  })();
+
+  // 也支持 ?mode=day / ?mode=detail 直接打开指定视图
+  (function () {
+    try {
+      const m = new URLSearchParams(location.search).get('mode');
+      if (m === 'day' || m === 'detail') chartMode = m;
+    } catch (e) {}
+  })();
+
+  function aggregateByDay(records) {
+    const map = new Map();
+    records.forEach(function (r) {
+      const day = r.t.slice(0, 10);
+      let item = map.get(day);
+      if (!item) {
+        item = { day: day, open: r.price, close: r.price, high: r.price, low: r.price, count: 0 };
+        map.set(day, item);
+      }
+      item.close = r.price;
+      if (r.price > item.high) item.high = r.price;
+      if (r.price < item.low) item.low = r.price;
+      item.count += 1;
+    });
+    return Array.from(map.values()).sort(function (a, b) { return a.day < b.day ? -1 : 1; });
+  }
+
+  const MAX_POINTS = 288;   // 明细视图最多画这么多个点
+
+  function renderChart(allRecords) {
+    const el = initChart();
+    if (!el) return;
+
+    if (!allRecords || allRecords.length === 0) {
+      emptyTip.style.display = 'flex';
+      $('chart').style.display = 'none';
+      el.resize();
+      metaEl.textContent = '';
+      return;
+    }
+    emptyTip.style.display = 'none';
+    $('chart').style.display = 'block';
+
+    if (chartMode === 'day') {
+      renderDayChart(el, allRecords);          // 按天视图用全部记录
+    } else {
+      const truncated = allRecords.length > MAX_POINTS;
+      const list = truncated ? allRecords.slice(-MAX_POINTS) : allRecords;
+      renderDetailChart(el, list, truncated);
+    }
+  }
+
+  function setChartMode(mode) {
+    chartMode = mode === 'day' ? 'day' : 'detail';
+    try { localStorage.setItem('gold_chart_mode', chartMode); } catch (e) {}
+    document.querySelectorAll('#chartModeSeg button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.mode === chartMode);
+    });
+    renderChart(records);
+  }
+
+  /* ---- 按天视图：每天一个收盘点，tooltip 给出开高低收 ---- */
+  function renderDayChart(el, list) {
+    const daily = aggregateByDay(list);
+    const closes = daily.map(function (d) { return d.close; });
+    const lowMin = Math.min.apply(null, daily.map(function (d) { return d.low; }));
+    const highMax = Math.max.apply(null, daily.map(function (d) { return d.high; }));
+    const span = highMax - lowMin;
+    const pad = Math.max(span * 0.12, highMax * 0.0015);
+    const yDigits = span < 1 ? 2 : span < 12 ? 1 : 0;
+
+    const trendUp = closes[closes.length - 1] >= closes[0];
+    const lineColor = trendUp ? '#d08b3a' : '#2f9e7d';
+    const areaTop = trendUp ? 'rgba(208,139,58,.26)' : 'rgba(47,158,125,.22)';
+    const areaBottom = trendUp ? 'rgba(208,139,58,0)' : 'rgba(47,158,125,0)';
+
+    el.setOption({
+      animationDuration: 520,
+      grid: { left: 6, right: 20, top: 22, bottom: 6, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(17,24,39,.93)',
+        borderWidth: 0,
+        padding: [10, 14],
+        textStyle: { color: '#fff', fontSize: 12.5 },
+        axisPointer: { type: 'line', lineStyle: { color: '#d1d5db', width: 1, type: 'dashed' } },
+        formatter: function (params) {
+          const d = daily[params[0].dataIndex];
+          if (!d) return '';
+          const pct = d.open ? ((d.close - d.open) / d.open) * 100 : 0;
+          const sign = pct > 0 ? '+' : '';
+          const row = function (label, val, unit) {
+            return '<div style="display:flex;justify-content:space-between;gap:20px;line-height:1.8">' +
+                   '<span style="color:#9ca3af">' + label + '</span>' +
+                   '<span style="font-variant-numeric:tabular-nums">' + val +
+                   (unit ? ' <span style="color:#6b7280;font-size:10.5px">' + unit + '</span>' : '') +
+                   '</span></div>';
+          };
+          return '<div style="font-size:12.5px;font-weight:600;margin-bottom:5px">' + d.day + '</div>' +
+                 row('收盘', d.close.toFixed(2), '元/克') +
+                 row('涨跌', sign + pct.toFixed(2) + '%') +
+                 row('最高', d.high.toFixed(2)) +
+                 row('最低', d.low.toFixed(2)) +
+                 row('记录', d.count + ' 次');
+        }
+      },
+      xAxis: {
+        type: 'category',
+        data: daily.map(function (d) { return d.day.slice(5); }),
+        boundaryGap: false,
+        axisLine: { lineStyle: { color: '#e8eaee' } },
+        axisTick: { show: false },
+        axisLabel: { color: '#9ca3af', fontSize: 11, interval: 'auto' }
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        min: +(lowMin - pad).toFixed(2),
+        max: +(highMax + pad).toFixed(2),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: '#f2f3f5' } },
+        axisLabel: {
+          color: '#9ca3af', fontSize: 11,
+          formatter: function (v) { return v.toFixed(yDigits); }
+        }
+      },
+      series: [{
+        type: 'line',
+        data: closes,
+        smooth: 0.3,
+        showSymbol: true,
+        symbol: 'circle',
+        symbolSize: function (val, params) {
+          if (params.dataIndex === closes.length - 1) return 7;
+          return daily.length <= 45 ? 4.5 : 0;
+        },
+        lineStyle: { width: 2.4, color: lineColor, cap: 'round' },
+        itemStyle: { color: lineColor, borderColor: '#fff', borderWidth: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: areaTop },
+            { offset: 1, color: areaBottom }
+          ])
+        },
+        emphasis: { focus: 'series', scale: false }
+      }]
+    }, true);
+
+    el.resize();
+    metaEl.textContent = '共 ' + daily.length + ' 天 · 每日收盘';
+  }
+
+  /* ---- 明细视图：每次查询一个点 ---- */
+  function renderDetailChart(el, list, truncated) {
+    const days = new Set(list.map((r) => new Date(r.ts).toDateString()));
+    const sameDay = days.size <= 1;
+
+    const data = list.map((r) => [r.ts, r.price]);
+    const values = list.map((r) => r.price);
+    const min = Math.min(...values), max = Math.max(...values);
+    const span = max - min;
+    const pad = Math.max(span * 0.18, max * 0.0015);
+    const first = list[0].price, last = list[list.length - 1].price;
+    const trendUp = last >= first;
+
+    // 价格区间窄时提高小数位，避免刻度重复
+    const yDigits = span < 1 ? 2 : span < 12 ? 1 : 0;
+    // 跨度不足一小时时，时间轴精确到秒，避免标签重复
+    const spanMs = list[list.length - 1].ts - list[0].ts;
+    const showSec = spanMs < 60 * 60 * 1000;
+
+    const lineColor = trendUp ? '#d08b3a' : '#2f9e7d';
+    const areaTop = trendUp ? 'rgba(208,139,58,.26)' : 'rgba(47,158,125,.22)';
+    const areaBottom = trendUp ? 'rgba(208,139,58,0)' : 'rgba(47,158,125,0)';
+
+    el.setOption({
+      animationDuration: 520,
+      grid: { left: 6, right: 20, top: 22, bottom: 6, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(17,24,39,.92)',
+        borderWidth: 0,
+        padding: [9, 13],
+        textStyle: { color: '#fff', fontSize: 12.5 },
+        axisPointer: { type: 'line', lineStyle: { color: '#d1d5db', width: 1, type: 'dashed' } },
+        formatter: function (params) {
+          const p = params[0];
+          const d = new Date(p.value[0]);
+          const pad2 = (n) => String(n).padStart(2, '0');
+          const t = (d.getMonth() + 1) + '-' + d.getDate() + ' ' +
+                    pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+          return '<div style="color:#9ca3af;font-size:11.5px;margin-bottom:4px">' + t + '</div>' +
+                 '<div style="font-size:15px;font-weight:600;font-variant-numeric:tabular-nums">' +
+                 p.value[1].toFixed(2) + ' <span style="font-size:11.5px;color:#9ca3af;font-weight:400">元/克</span></div>';
+        }
+      },
+      xAxis: {
+        type: 'time',
+        boundaryGap: false,
+        axisLine: { lineStyle: { color: '#e8eaee' } },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: {
+          color: '#9ca3af', fontSize: 11, hideOverlap: true,
+          formatter: function (v) { return fmtAxis(v, sameDay, showSec); }
+        }
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        min: +(min - pad).toFixed(2),
+        max: +(max + pad).toFixed(2),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: '#f2f3f5' } },
+        axisLabel: {
+          color: '#9ca3af', fontSize: 11,
+          formatter: function (v) { return v.toFixed(yDigits); }
+        }
+      },
+      series: [{
+        type: 'line',
+        data: data,
+        smooth: 0.32,
+        showSymbol: true,
+        symbol: 'circle',
+        symbolSize: function (val, params) {
+          return params.dataIndex === data.length - 1 ? 7 : 0;
+        },
+        lineStyle: { width: 2.4, color: lineColor, cap: 'round' },
+        itemStyle: { color: lineColor, borderColor: '#fff', borderWidth: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: areaTop },
+            { offset: 1, color: areaBottom }
+          ])
+        },
+        emphasis: { focus: 'series', scale: false }
+      }]
+    }, true);
+
+    el.resize();
+    metaEl.textContent = (sameDay ? '今日' : '近 ' + days.size + ' 天') +
+                         (truncated ? ' · 最近 ' + list.length + ' 次' : '');
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function render(payload) {
+    records = payload.records || [];
+
+    const on = payload.monitorEnabled !== false;
+    monitoring = on;
+    $('monitorToggle').checked = on;
+    $('monitorLabel').textContent = on ? '自动监控' : '已关闭';
+    $('nextLabel').textContent = on ? '下次自动查询' : '自动查询';
+    document.querySelector('.monitor-row').classList.toggle('off', !on);
+    if (!on) countdownEl.textContent = '已暂停';
+
+    if (payload.latest) {
+      const cur = payload.latest.price;
+      const prev = payload.prev ? payload.prev.price : null;
+      priceEl.textContent = cur.toFixed(2);
+      priceEl.className = 'price';
+
+      if (prev !== null) {
+        const diff = cur - prev;
+        const pct = (diff / prev) * 100;
+        if (diff === 0) {
+          deltaEl.textContent = '持平';
+          deltaEl.className = 'delta flat';
+        } else {
+          const cls = diff > 0 ? 'up' : 'down';
+          const sign = diff > 0 ? '+' : '';
+          deltaEl.textContent = sign + diff.toFixed(2) + '  (' + sign + pct.toFixed(2) + '%)';
+          deltaEl.className = 'delta ' + cls;
+          priceEl.className = 'price ' + cls;
+        }
+        $('deltaSep').style.display = '';
+      } else {
+        deltaEl.textContent = '首条记录';
+        deltaEl.className = 'delta flat';
+        $('deltaSep').style.display = 'none';
+      }
+      timeEl.textContent = payload.latest.t;
+    }
+
+    countEl.textContent = payload.count || 0;
+    nextRun = payload.nextRun ? new Date(payload.nextRun.replace(' ', 'T')) : null;
+
+    renderChart(records);
+    if (payload.push) fillPushSummary(payload.push);
+
+    // 调度线程异常时给出可见提示（看门狗会在 1 分钟内自动重启）
+    if (!on) {
+      setStatus('paused', '已暂停');
+    } else if (payload.schedulerAlive === false) {
+      setStatus('error', '自动查询已中断');
+    } else {
+      setStatus('ok', '运行中');
+    }
+  }
+
+  function setStatus(kind, text) {
+    statusEl.className = 'status' + (kind === 'ok' ? '' : kind === 'paused' ? ' paused' : ' err');
+    statusTextEl.textContent = text;
+  }
+
+  /* ---------------- 请求 ---------------- */
+  async function loadState() {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      render(await res.json());
+    } catch (e) {
+      setStatus('error', '服务未连接');
+    }
+  }
+
+  async function queryNow() {
+    btn.disabled = true;
+    btn.classList.add('busy');
+    btnText.textContent = '查询中';
+    try {
+      const res = await fetch('/api/refresh', { method: 'POST' });
+      const payload = await res.json();
+      if (payload.error) {
+        setStatus('error', '查询失败');
+        alert('查询失败：' + payload.error + '\n请检查网络或稍后重试。');
+      } else {
+        render(payload);
+        if (chart) chart.resize();
+      }
+    } catch (e) {
+      setStatus('error', '服务未连接');
+      alert('无法连接本地服务，请确认 server.py 正在运行。');
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('busy');
+      btnText.textContent = '立即查询';
+    }
+  }
+
+  async function toggleMonitor() {
+    const input = $('monitorToggle');
+    const want = input.checked;
+    input.disabled = true;
+    try {
+      const res = await fetch('/api/monitor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: want })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      render(await res.json());
+    } catch (e) {
+      input.checked = !want;   // 失败时回滚开关
+      setStatus('error', '切换失败');
+    } finally {
+      input.disabled = false;
+    }
+  }
+
+  /* ---------------- 倒计时 ---------------- */
+  function tick() {
+    if (!monitoring) { countdownEl.textContent = '已暂停'; return; }
+    if (!nextRun) { countdownEl.textContent = '--:--'; return; }
+    let sec = Math.floor((nextRun.getTime() - Date.now()) / 1000);
+    if (sec < 0) sec = 0;
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad2 = (n) => String(n).padStart(2, '0');
+    countdownEl.textContent = h > 0 ? (h + ':' + pad2(m) + ':' + pad2(s)) : (pad2(m) + ':' + pad2(s));
+  }
+
+  /* ---------------- 微信推送设置 ---------------- */
+  const pushModal = $('pushModal');
+  const msgEl = $('pushMsg');
+
+  function showMsg(text, ok) {
+    msgEl.textContent = text;
+    msgEl.className = 'modal-msg ' + (ok ? 'ok' : 'err');
+  }
+
+  let channel = 'wecom_bot';
+
+  function setChannel(next) {
+    channel = (next === 'pushplus' || next === 'wecom') ? next : 'wecom_bot';
+    document.querySelectorAll('#channelSeg button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.channel === channel);
+    });
+    $('wecomBotFields').style.display = channel === 'wecom_bot' ? '' : 'none';
+    $('wecomFields').style.display = channel === 'wecom' ? '' : 'none';
+    $('pushplusFields').style.display = channel === 'pushplus' ? '' : 'none';
+  }
+
+  function fillPushSummary(cfg) {
+    const sum = $('pushSummary');
+    if (!cfg || !cfg.ready) { sum.textContent = ''; return; }
+    const times = (cfg.pushTimes && cfg.pushTimes.length) ? cfg.pushTimes.join('、') : '未设置';
+    const name = cfg.channel === 'pushplus' ? 'PushPlus '
+               : cfg.channel === 'wecom_bot' ? '群机器人 ' : '企业微信 ';
+    sum.textContent = cfg.pushEnabled
+      ? ' · ' + name + '推送 ' + times
+      : ' · 微信推送已暂停';
+  }
+
+  function fillPushForm(cfg) {
+    setChannel(cfg.channel || 'wecom');
+    $('pushEnabled').checked = !!cfg.pushEnabled;
+    const times = (cfg.pushTimes && cfg.pushTimes.length) ? cfg.pushTimes : ['10:00', '17:00'];
+    $('time1').value = times[0] || '10:00';
+    $('time2').value = times[1] || times[0] || '17:00';
+
+    const bot = cfg.wecomBot || {};
+    $('webhookInput').value = '';
+    $('webhookInput').placeholder = bot.hasWebhook
+      ? '已保存（' + bot.webhookMasked + '），留空不修改'
+      : 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...';
+
+    const w = cfg.wecom || {};
+    $('corpidInput').value = w.corpid || '';
+    $('agentidInput').value = w.agentid || '';
+    $('touserInput').value = w.touser || '@all';
+    $('secretInput').value = '';
+    $('secretInput').placeholder = w.hasSecret ? '已保存（' + w.secretMasked + '），留空不修改' : '粘贴应用 Secret';
+    $('tokenState').textContent = w.hasSecret ? ' 凭证已保存。' : ' 尚未配置凭证。';
+
+    const p = cfg.pushplus || {};
+    $('tokenInput').value = '';
+    $('tokenInput').placeholder = p.hasToken ? '已保存，留空表示不修改' : '粘贴 token';
+    $('tokenState2').textContent = p.hasToken ? '（已保存：' + p.tokenMasked + '）' : '（尚未配置）';
+
+    fillPushSummary(cfg);
+  }
+
+  async function loadEgressIp() {
+    $('egressIp').textContent = '检测中…';
+    try {
+      const d = await (await fetch('/api/egress-ip', { cache: 'no-store' })).json();
+      if (d && d.ok && d.ip) {
+        $('egressIp').textContent = d.ip;
+        const extra = [d.location, d.isp].filter(Boolean).join(' · ');
+        $('ipHint').textContent = (extra ? extra + '。' : '') +
+          '企业微信 → 应用详情 → 企业可信IP，填入这个地址，否则会报 60020';
+      } else {
+        $('egressIp').textContent = '检测失败';
+        $('ipHint').textContent = '手动查看：浏览器打开 myip.ipip.net，把显示的 IP 填到「企业可信IP」';
+      }
+    } catch (e) {
+      $('egressIp').textContent = '检测失败';
+      $('ipHint').textContent = '手动查看：浏览器打开 myip.ipip.net，把显示的 IP 填到「企业可信IP」';
+    }
+  }
+
+  function copyIp() {
+    const ip = $('egressIp').textContent.trim();
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return;
+    const flash = function () {
+      const btn = $('copyIp');
+      btn.textContent = '已复制';
+      setTimeout(function () { btn.textContent = '复制'; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ip).then(flash).catch(function () {});
+    } else {
+      const area = document.createElement('textarea');
+      area.value = ip;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); flash(); } catch (e) {}
+      document.body.removeChild(area);
+    }
+  }
+
+  async function openPushModal() {
+    pushModal.classList.add('show');
+    $('tokenInput').value = '';
+    showMsg('', true);
+    loadEgressIp();
+    try {
+      fillPushForm(await (await fetch('/api/config', { cache: 'no-store' })).json());
+    } catch (e) {
+      showMsg('无法读取配置，请确认服务在运行', false);
+    }
+  }
+
+  function closePushModal() { pushModal.classList.remove('show'); }
+
+  async function savePushConfig(silent) {
+    const times = [$('time1').value, $('time2').value].filter(Boolean);
+    if (!times.length) { showMsg('至少填一个推送时间', false); return false; }
+
+    $('savePush').disabled = true;
+    try {
+      const body = {
+        channel: channel,
+        pushEnabled: $('pushEnabled').checked,
+        pushTimes: times
+      };
+      if (channel === 'wecom') {
+        body.corpid = $('corpidInput').value.trim();
+        body.secret = $('secretInput').value.trim();
+        body.agentid = $('agentidInput').value.trim();
+        body.touser = $('touserInput').value.trim() || '@all';
+      } else if (channel === 'wecom_bot') {
+        body.webhook = $('webhookInput').value.trim();
+      } else {
+        body.token = $('tokenInput').value.trim();
+      }
+
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (data.ok) {
+        fillPushForm(data.config);
+        $('tokenInput').value = '';
+        if (!silent) showMsg('已保存' + (data.config.nextPush ? '，下次推送 ' + data.config.nextPush : ''), true);
+        return true;
+      }
+      showMsg(data.error || '保存失败', false);
+      return false;
+    } catch (e) {
+      showMsg('保存失败：' + e.message, false);
+      return false;
+    } finally {
+      $('savePush').disabled = false;
+    }
+  }
+
+  async function testPush() {
+    // 先保存当前表单，保证测试用的是最新配置
+    const saved = await savePushConfig(true);
+    if (!saved) return;
+    $('testPush').disabled = true;
+    showMsg('正在发送…', true);
+    try {
+      const data = await (await fetch('/api/push/test', { method: 'POST' })).json();
+      if (data.ok) {
+        fillPushForm(data.config);
+        showMsg('已发送，请打开微信查看', true);
+      } else {
+        showMsg(data.error || '推送失败', false);
+      }
+    } catch (e) {
+      showMsg('推送失败：' + e.message, false);
+    } finally {
+      $('testPush').disabled = false;
+    }
+  }
+
+  async function clearToken() {
+    if (!confirm('确定清除已保存的推送凭证？清除后需要重新填写才能继续推送。')) return;
+    try {
+      const data = await (await fetch('/api/push/clear', { method: 'POST' })).json();
+      fillPushForm(data.config);
+      showMsg('已清除 token', true);
+    } catch (e) {
+      showMsg('清除失败：' + e.message, false);
+    }
+  }
+
+  /* ---------------- 启动 ---------------- */
+  btn.addEventListener('click', queryNow);
+  $('monitorToggle').addEventListener('change', toggleMonitor);
+  window.addEventListener('resize', function () { if (chart) chart.resize(); });
+
+  document.querySelectorAll('#chartModeSeg button').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.mode === chartMode);
+    b.addEventListener('click', function () { setChartMode(b.dataset.mode); });
+  });
+
+  $('openPush').addEventListener('click', openPushModal);
+  $('closePush').addEventListener('click', closePushModal);
+  document.querySelectorAll('#channelSeg button').forEach(function (b) {
+    b.addEventListener('click', function () { setChannel(b.dataset.channel); });
+  });
+  $('copyIp').addEventListener('click', copyIp);
+  $('savePush').addEventListener('click', function () { savePushConfig(false); });
+  $('testPush').addEventListener('click', testPush);
+  $('clearToken').addEventListener('click', clearToken);
+  pushModal.addEventListener('click', function (e) { if (e.target === pushModal) closePushModal(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePushModal(); });
+
+  loadState();
+  if (location.hash === '#push') openPushModal();
+  setInterval(tick, 1000);
+  setInterval(loadState, 30000);   // 定时任务写入新记录后自动同步
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# 运行数据（价格记录、推送配置含凭证、日志）
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
