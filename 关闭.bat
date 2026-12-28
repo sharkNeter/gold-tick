@@ -1,13 +1,32 @@
 @echo off
-setlocal
-set "MONITOR_DIR=%~dp0"
+setlocal enabledelayedexpansion
+chcp 65001 >nul
 
 echo ============================================
-echo   Gold Price Monitor - Stop
+echo   GoldTick - Stop
 echo ============================================
 echo.
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$dir=($env:MONITOR_DIR -replace '/','\').TrimEnd('\'); $needle=$dir+'\server.py'; $found=@(); $all=@(Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(python|pythonw|py)[0-9]*\.exe$' }); foreach($p in $all){ $cl=$p.CommandLine; if(-not $cl){continue}; $norm=($cl -replace '/','\'); if($norm.Contains($needle)){$found+=$p; continue}; if($norm -match 'server\.py'){ $listen=@(Get-NetTCPConnection -OwningProcess $p.ProcessId -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 8899 -and $_.LocalPort -le 8918 }); if($listen.Count -gt 0){$found+=$p} } }; if($found.Count -eq 0){ Write-Host '[!] No running gold-price service found' } else { foreach($p in $found){ Write-Host ('  Stopping PID '+$p.ProcessId+' ('+$p.Name+')'); Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }; Write-Host '[OK] Service stopped' }"
+set "FOUND=0"
+for %%P in (8899 8900 8901 8902 8903 8904 8905 8906 8907 8908 8909 8910 8911 8912 8913 8914 8915 8916 8917 8918) do (
+    for /f "tokens=5" %%A in ('netstat -ano -p tcp ^| findstr /R /C:":%%P .*LISTENING"') do (
+        set "SVPID=%%A"
+        tasklist /FI "PID eq !SVPID!" /NH 2>nul | findstr /I "python" >nul
+        if not errorlevel 1 (
+            taskkill /PID !SVPID! /F >nul 2>&1
+            if not errorlevel 1 (
+                echo   [OK] Stopped PID !SVPID!
+                set "FOUND=1"
+            )
+        )
+    )
+)
 
+if "!FOUND!"=="0" (
+    echo   [!] No running GoldTick service found
+) else (
+    echo.
+    echo   [OK] Service stopped
+)
 echo.
 pause
